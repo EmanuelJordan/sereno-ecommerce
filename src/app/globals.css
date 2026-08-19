@@ -1,0 +1,195 @@
+@import "tailwindcss";
+
+/*
+  Sereno — tokens da identidade visual (brand book v1.0).
+  Cores mantidas em HEX para fidelidade exata ao gradiente da marca.
+  Proporção de uso: 55% areia · 15% âmbar · 10% noite · 10% azul · 10% off-white.
+  Regra: o azul NUNCA é cor de ação — quem chama pra ação é sempre o quente.
+*/
+@theme {
+  /* Paleta da marca */
+  --color-noite: #16273b; /* Azul Noite — texto, fundos premium */
+  --color-areia: #f1ebdd; /* Areia — fundo principal */
+  --color-offwhite: #fbf8f1; /* Off-white — cartões sobre a areia */
+  --color-azul: #75c5de; /* Azul Sereno — apoio frio, nunca ação */
+  --color-lente: #d9402f; /* Vermelho Lente — ação: botões, destaques */
+  --color-ambar-de: #e8933a; /* Âmbar (início do gradiente do símbolo) */
+  --color-ambar-claro: #f0a04c; /* Âmbar clareado — só o hover do CTA do hero */
+  --color-ambar-para: #a32418; /* Âmbar (fim do gradiente do símbolo) */
+  --color-nevoa: #eef1f2; /* Névoa — cinza frio; superfícies de produto (vitrine, galeria da PDP) e base do céu do hero */
+
+  /* Tokens semânticos */
+  --color-background: var(--color-areia);
+  --color-foreground: var(--color-noite);
+  --color-card: var(--color-offwhite);
+  --color-primary: var(--color-lente);
+
+  /* Tipografia — Marcellus nos títulos, Inter no corpo (Google Fonts) */
+  --font-display: var(--font-marcellus);
+  --font-sans: var(--font-inter);
+
+  /* Reveal suave no carregamento */
+  --animate-fade-up: fade-up 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(1rem);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* Marquee dos reels: a trilha tem duas cópias idênticas da fileira, então
+     -50% recomeça exatamente onde a segunda cópia começou (loop sem emenda).
+     Lento de propósito — esteira contemplativa, não banner chamativo.
+     GUARDADO com a seção (instagram-reels.tsx saiu do ar em 03/08/2026 e
+     volta depois): manter o token aqui. Sem utilitário usando `animate-marquee`
+     o Tailwind v4 nem emite estes keyframes, então não custa CSS. */
+  --animate-marquee: marquee 55s linear infinite;
+
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
+  /* Luz viva do CTA do hero (v3 — o usuário recusou a faixa de brilho e o
+     neon: "sutil, mas que ainda chame atenção; nada sólido, engessado"):
+     halo no gradiente da marca (âmbar→lente) desfocado atrás da pílula, que
+     acende no hover e RESPIRA — opacidade e escala oscilando devagar, luz de
+     brasa, não letreiro. O fade de entrada fica no span externo
+     (transition-opacity); a respiração vive no interno, então a animação
+     infinita não briga com a transição nem dá salto quando o hover começa. */
+  --animate-respira-luz: respira-luz 2.4s ease-in-out infinite;
+
+  @keyframes respira-luz {
+    0%,
+    100% {
+      opacity: 0.6;
+      scale: 0.98;
+    }
+    50% {
+      opacity: 1;
+      scale: 1.04;
+    }
+  }
+
+  /* Chuva decorativa do widget de sono (fios finos caindo dentro do card) */
+  --animate-rain: rain 2.8s linear infinite;
+
+  @keyframes rain {
+    from {
+      transform: translateY(-150%);
+    }
+    to {
+      transform: translateY(700%);
+    }
+  }
+
+  /*
+    Hero sol→lua. Sobriedade em primeiro lugar: o twinkle é reserva (poucos
+    pontos, variação lenta — cortar se parecer lúdico) e o sol-respira é um
+    hint único de arrasto: o halo respira 2× e para. Ambos só com motion-safe.
+  */
+  --animate-twinkle: twinkle 2.6s ease-in-out infinite;
+
+  @keyframes twinkle {
+    0%,
+    100% {
+      opacity: 0.35;
+    }
+    50% {
+      opacity: 0.7;
+    }
+  }
+
+  --animate-sol-respira: sol-respira 2.8s ease-in-out 2;
+
+  @keyframes sol-respira {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.12);
+    }
+  }
+}
+
+@layer base {
+
+  html {
+    /* A navbar é fixa: âncoras (#comparador, #historia) precisam parar
+       abaixo dela, senão o alvo nasce escondido sob a barra. */
+    scroll-padding-top: 5.5rem;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans), system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display), Georgia, serif;
+    font-weight: 400; /* Marcellus só tem um peso */
+  }
+}
+
+/* Carrosséis: esconde a barra de rolagem sem desligar o scroll. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Revelação por rolagem (seção história): animação dirigida pelo scroll,
+   zero JS — a seção segue RSC pura. Gate duplo: sem suporte a
+   animation-timeline (Safari estável/Firefox, início de 2026) ou com
+   reduced-motion nada é aplicado e o conteúdo nasce visível, nunca preso em
+   opacity 0. Longhands de propósito: o shorthand `animation` resetaria
+   animation-timeline. Keyframes fora do @theme (lá só saem no CSS se um
+   token --animate-* for consumido) e animando opacity/translate, nunca
+   transform — os utilitários translate-* do v4 escrevem `translate` e
+   atropelariam o keyframe. Rolar de volta rebobina só perto da borda
+   inferior (fill both + range apenas de entry: o que já subiu na leitura
+   permanece visível). */
+@utility scroll-reveal {
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      animation-name: reveal-up;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: view();
+      animation-range: entry 20% entry 60%;
+    }
+  }
+}
+
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    translate: 0 1.25rem;
+  }
+
+  to {
+    opacity: 1;
+    translate: none;
+  }
+}

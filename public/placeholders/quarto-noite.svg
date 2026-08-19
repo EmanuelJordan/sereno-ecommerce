@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1000" preserveAspectRatio="xMidYMid slice">
+  <!-- Placeholder de marca: quarto à meia-luz com abajur âmbar.
+       Só tokens do brand book (noite #16273b, azul #75c5de, ambar #e8933a →
+       #a32418, areia #f1ebdd, offwhite #fbf8f1); tons escuros derivados por
+       opacidade preta sobre o noite, claros por opacidade dos tokens. -->
+  <defs>
+    <linearGradient id="penumbra" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0.35"/>
+    </linearGradient>
+    <radialGradient id="abajur" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#e8933a" stop-opacity="0.9"/>
+      <stop offset="0.5" stop-color="#e8933a" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#e8933a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lua" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#75c5de" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#75c5de" stop-opacity="0.12"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1400" height="1000" fill="#16273b"/>
+  <rect width="1400" height="1000" fill="url(#penumbra)"/>
+
+  <!-- Janela com luz fria da noite -->
+  <g>
+    <rect x="120" y="120" width="330" height="430" rx="14" fill="url(#lua)"/>
+    <rect x="120" y="120" width="330" height="430" rx="14" fill="none" stroke="#16273b" stroke-width="16"/>
+    <line x1="285" y1="128" x2="285" y2="542" stroke="#16273b" stroke-width="12"/>
+    <line x1="128" y1="335" x2="442" y2="335" stroke="#16273b" stroke-width="12"/>
+  </g>
+
+  <!-- Halo quente do abajur -->
+  <circle cx="1050" cy="520" r="330" fill="url(#abajur)"/>
+
+  <!-- Abajur -->
+  <g>
+    <path d="M985 430 L1115 430 L1085 330 L1015 330 Z" fill="#e8933a"/>
+    <rect x="1043" y="430" width="14" height="120" fill="#16273b"/>
+    <rect x="1000" y="548" width="100" height="16" rx="8" fill="#16273b"/>
+  </g>
+
+  <!-- Cama (tons frios derivados do azul sobre o noite) -->
+  <g>
+    <rect x="360" y="640" width="880" height="200" rx="26" fill="#75c5de" fill-opacity="0.14"/>
+    <rect x="360" y="600" width="880" height="90" rx="26" fill="#75c5de" fill-opacity="0.22"/>
+    <rect x="420" y="560" width="200" height="90" rx="24" fill="#f1ebdd" opacity="0.92"/>
+    <rect x="650" y="560" width="200" height="90" rx="24" fill="#fbf8f1" opacity="0.85"/>
+    <rect x="360" y="820" width="880" height="60" fill="#000000" opacity="0.3"/>
+  </g>
+
+  <!-- Óculos Sereno na mesa de cabeceira -->
+  <g transform="translate(1000 600)">
+    <circle cx="24" cy="18" r="17" fill="#a32418" opacity="0.9" stroke="#16273b" stroke-width="5"/>
+    <circle cx="66" cy="18" r="17" fill="#a32418" opacity="0.9" stroke="#16273b" stroke-width="5"/>
+    <path d="M41 12 Q45 6 49 12" fill="none" stroke="#16273b" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>
