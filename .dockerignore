@@ -1,0 +1,26 @@
+# Contexto de build enxuto — mantém segredos e artefatos fora da imagem.
+node_modules
+.next
+.git
+.github
+.env
+.env.*
+!.env.example
+
+# Local working folders — kept out of the Docker build context.
+ssh
+repo
+privado
+claude-memory
+brutos
+npm-debug.log*
+pnpm-debug.log*
+src/generated
+coverage
+*.md
+docs
+Dockerfile
+.dockerignore
+docker-compose*.yml
+.vscode
+.idea

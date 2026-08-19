@@ -1,0 +1,80 @@
+# Sereno — stack de PRODUÇÃO (VPS). O dev continua no docker-compose.yml.
+#
+# Pré-requisitos na VPS (runbook: docs/PLANO.md, fase de produção):
+#   /opt/app/.env (chmod 600) — envs do app + POSTGRES_PASSWORD + SERENO_TAG.
+#     ⚠ env_file NÃO interpola: DATABASE_URL leva a senha embutida
+#     (postgresql://sereno:<senha>@postgres:5432/sereno) e precisa bater com
+#     POSTGRES_PASSWORD. SERENO_TAG é atualizado pelo ops/deploy.sh.
+#   ops/Caddyfile — proxy reverso com TLS automático (Let's Encrypt).
+#
+# Operar:
+#   docker compose -f docker-compose.prod.yml up -d                          # sobe
+#   docker compose -f docker-compose.prod.yml run --rm migrate               # migra
+#   docker compose -f docker-compose.prod.yml run --rm migrate pnpm db:seed  # semeia (1ª vez)
+#
+# Segurança: Postgres SEM porta publicada (só a rede interna do compose);
+# app atrás do Caddy (único serviço exposto: 80/443); sem Mailpit; logs com
+# teto de disco; imagens privadas no GHCR (pull com PAT só-leitura).
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sereno
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: sereno
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sereno -d sereno"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    <<: *logging
+
+  app:
+    image: ghcr.io/emanueljordan/sereno:${SERENO_TAG:?defina SERENO_TAG no .env (ops/deploy.sh cuida disso)}
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    <<: *logging
+
+  # Operações de banco — profile "ops": nunca sobe com `up -d`, só via `run --rm`.
+  migrate:
+    image: ghcr.io/emanueljordan/sereno-migrate:${SERENO_TAG:?defina SERENO_TAG no .env (ops/deploy.sh cuida disso)}
+    profiles: ["ops"]
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    <<: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./ops/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    <<: *logging
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,598 @@
+// Sereno — modelo de dados do e-commerce.
+//
+// Convenções (ver docs/ARCHITECTURE.md / docs/PLANO.md):
+//  - PKs são cuid() → não-enumeráveis (anti-IDOR).
+//  - Dinheiro SEMPRE em centavos inteiros (Int). Nunca float/decimal.
+//  - Timestamps em UTC (o Postgres guarda em UTC; exibição converte p/ America/Sao_Paulo).
+//  - Prisma 7: a URL do datasource vive em prisma.config.ts, não aqui.
+//    O client é gerado como código TypeScript em src/generated/prisma (gitignored)
+//    e o runtime usa o driver adapter @prisma/adapter-pg (ver src/server/db.ts).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  CUSTOMER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT // pedido criado, aguardando confirmação de pagamento
+  PAYMENT_FAILED // pagamento recusado/expirado (pedido não pago)
+  PAID // pagamento confirmado; estoque decrementado
+  PROCESSING // em separação/preparação
+  SHIPPED // despachado (com rastreio)
+  DELIVERED // entregue
+  CANCELED // cancelado antes do envio (ou por expiração de pagamento)
+  REFUNDED // reembolsado após pagamento
+  EXTRAVIADO // pacote extraviado no transporte (após postado)
+}
+
+enum PaymentMethod {
+  PIX
+  BOLETO
+  CREDIT_CARD
+}
+
+enum PaymentStatus {
+  PENDING // aguardando (pix/boleto emitidos, cartão em análise)
+  PAID // confirmado
+  FAILED // recusado
+  EXPIRED // pix/boleto venceram sem pagamento
+  REFUNDED // estornado
+  CANCELED // cancelado antes de pagar
+}
+
+enum DiscountType {
+  PERCENTAGE // discountValue = pontos percentuais (ex.: 10 = 10%)
+  FIXED // discountValue = centavos de desconto
+}
+
+enum StockMovementReason {
+  INITIAL // carga inicial de estoque (seed / cadastro)
+  RESTOCK // reposição manual
+  SALE // baixa por venda (pedido pago)
+  RETURN // devolução (repõe estoque)
+  CANCELLATION // cancelamento de pedido pago (repõe estoque)
+  ADJUSTMENT // ajuste/inventário manual
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Usuários, sessões, endereços
+// ─────────────────────────────────────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique // sempre normalizado p/ minúsculas na aplicação
+  passwordHash String
+  role         UserRole @default(CUSTOMER)
+  fullName     String?
+  phone        String?
+
+  // LGPD: CPF cifrado em repouso (AES-256-GCM). Só descriptografado transitoriamente
+  // para envio ao gateway / emissão de NF-e. cpfLast4 permite exibir sem decifrar.
+  cpfEncrypted String?
+  cpfLast4     String? @db.VarChar(4)
+
+  // Consentimento (LGPD): timestamp de aceite dos termos e opt-in de marketing
+  // separado, default OFF.
+  termsAcceptedAt DateTime?
+  marketingOptIn  Boolean   @default(false)
+  emailVerifiedAt DateTime?
+
+  // Soft delete / anonimização — pedidos são retidos por base fiscal.
+  deletedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions          Session[]
+  carts             Cart[]
+  orders            Order[]
+  addresses         Address[]
+  couponRedemptions CouponRedemption[]
+  stockMovements    StockMovement[] // ajustes de estoque feitos por este admin
+  auditLogs         AdminAuditLog[] // ações de admin feitas por este usuário
+  statusChanges     OrderStatusHistory[] // transições de pedido feitas por este admin
+
+  @@index([role])
+  @@index([deletedAt])
+}
+
+model Session {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Guardamos apenas o SHA-256 do token opaco; o token em si nunca toca o banco.
+  tokenHash String   @unique
+  expiresAt DateTime
+
+  ipAddress String?
+  userAgent String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Address {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  recipientName String
+  phone         String?
+
+  // Endereço brasileiro.
+  cep        String  @db.VarChar(9) // "00000-000" ou "00000000"
+  street     String // logradouro
+  number     String
+  complement String?
+  district   String // bairro
+  city       String
+  state      String  @db.VarChar(2) // UF
+  country    String  @default("BR")
+
+  label     String? // "Casa", "Trabalho"
+  isDefault Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Catálogo
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Category {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  description String?
+  active      Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[]
+
+  @@index([active])
+}
+
+model Product {
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  description String?
+  active      Boolean @default(true)
+  featured    Boolean @default(false)
+
+  // URLs das imagens (ordem preservada).
+  images String[]
+
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  variants ProductVariant[]
+
+  @@index([categoryId])
+  @@index([active])
+  @@index([featured])
+}
+
+model ProductVariant {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  sku   String  @unique
+  name  String? // ex.: "Âmbar / M"
+  color String?
+  size  String?
+
+  priceCents          Int
+  compareAtPriceCents Int? // preço "de" (riscado), sempre > priceCents quando presente
+
+  // Quantidade em estoque (cache). A fonte auditável é o ledger StockMovement.
+  // Baixa via decremento condicional atômico (updateMany + gte) — anti-oversell.
+  stockQuantity Int @default(0)
+
+  active   Boolean @default(true)
+  position Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+  stockMovements StockMovement[]
+
+  @@index([productId])
+  @@index([active])
+}
+
+model StockMovement {
+  id        String         @id @default(cuid())
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  // Positivo repõe, negativo dá baixa. O saldo em ProductVariant.stockQuantity
+  // é a soma dos deltas (mantido em sincronia pela camada de serviço).
+  delta  Int
+  reason StockMovementReason
+  note   String?
+
+  // Rastreabilidade: pedido que originou a baixa/reposição e/ou admin responsável.
+  orderId String?
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  createdByUserId String?
+  createdByUser   User?   @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([variantId])
+  @@index([orderId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Carrinho (DB-backed para convidado E logado; merge no login)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Cart {
+  id     String  @id @default(cuid())
+  userId String? // nulo = carrinho de convidado (identificado por cookie assinado)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Cupom aplicado ao carrinho (revalidado no checkout).
+  couponId String?
+  coupon   Coupon? @relation(fields: [couponId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items CartItem[]
+
+  // No máximo UM carrinho por usuário logado (o checkout assume "um carrinho
+  // ativo"). No Postgres, um índice único trata NULLs como distintos, então
+  // muitos carrinhos de convidado (userId nulo) continuam convivendo.
+  @@unique([userId])
+}
+
+model CartItem {
+  id        String         @id @default(cuid())
+  cartId    String
+  cart      Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  quantity Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Um item por variante por carrinho (mesclar quantidades ao re-adicionar).
+  @@unique([cartId, variantId])
+  @@index([variantId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Pedidos
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Order {
+  id String @id @default(cuid())
+
+  // Número visível "SRN-YYYY-NNNNNN" (gerado por sequence no serviço de checkout — Fase 5).
+  orderNumber String @unique
+
+  // Convidado: userId nulo, mas email sempre presente (lookup anti-IDOR exige email).
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  email  String
+
+  status OrderStatus @default(PENDING_PAYMENT)
+
+  // Valores — todos em centavos inteiros.
+  subtotalCents Int
+  discountCents Int @default(0)
+  shippingCents Int @default(0)
+  totalCents    Int
+
+  couponCode     String? // snapshot do código aplicado
+  shippingMethod String? // snapshot do método de frete escolhido
+
+  // Rastreio do envio (preenchido pelo admin ao despachar — Fase 6). O e-mail de
+  // envio com tracking é Fase 7; aqui só persistimos o estado do pedido.
+  shippingCarrier String? // transportadora (ex.: "Correios")
+  trackingCode    String? // código de rastreio
+
+  // Snapshots imutáveis para a NF-e / histórico (não seguem alterações posteriores).
+  customerName         String?
+  customerCpfEncrypted String? // CPF cifrado no momento da compra
+  shippingAddress      Json // endereço de entrega congelado no momento do pedido
+
+  // Corrida de oversell num pedido já pago → sinaliza p/ atenção manual
+  // (nunca cancela automaticamente um pedido pago).
+  needsAttention Boolean @default(false)
+
+  placedAt       DateTime  @default(now())
+  paidAt         DateTime?
+  shipDeadlineAt DateTime? // prazo máximo p/ postar (paidAt + SLA em dias úteis); nulo antes do pagamento
+  shippedAt      DateTime?
+  canceledAt     DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items            OrderItem[]
+  statusHistory    OrderStatusHistory[]
+  payments         Payment[]
+  stockMovements   StockMovement[]
+  couponRedemption CouponRedemption?
+
+  @@index([userId])
+  @@index([email])
+  @@index([status])
+  @@index([placedAt])
+}
+
+model OrderItem {
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  // Variante pode ser removida do catálogo depois; preservamos o histórico via snapshots.
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  // Snapshots no momento da compra.
+  productName    String
+  variantName    String?
+  sku            String
+  unitPriceCents Int
+  quantity       Int
+  totalCents     Int // unitPriceCents * quantity
+
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+  @@index([variantId])
+}
+
+model OrderStatusHistory {
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  fromStatus OrderStatus? // nulo na criação do pedido
+  toStatus   OrderStatus
+  note       String?
+
+  createdByUserId String? // admin responsável, ou nulo p/ transições do sistema
+  createdByUser   User?   @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+  @@index([createdByUserId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Pagamentos (provider-agnóstico; ver src/server/payments — Fase 5)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Payment {
+  id      String @id @default(cuid())
+  orderId String
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  provider String // ex.: "mock", "pagarme", "mercadopago"
+  method   PaymentMethod
+  status   PaymentStatus @default(PENDING)
+
+  amountCents  Int
+  installments Int @default(1)
+
+  externalId String? // id da cobrança no provedor
+
+  // Dados específicos por método (preenchidos conforme o caso).
+  pixQrCode       String? // payload copia-e-cola (EMV)
+  // Imagem do QR (base64 PNG, ~1 KB) como o gateway a devolve — validada
+  // (base64 estrito, teto de tamanho) antes de persistir. Sem ela a UI cai
+  // no copia-e-cola apenas.
+  pixQrImage      String?   @db.Text
+  pixExpiresAt    DateTime?
+  boletoUrl       String?
+  boletoBarcode   String?
+  boletoExpiresAt DateTime?
+  cardBrand       String?
+  cardLast4       String?   @db.VarChar(4)
+
+  failureReason String?
+  paidAt        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  events PaymentEvent[]
+
+  // Mapeia cobrança→pagamento de forma unívoca por provedor (webhooks).
+  // externalId nulo (antes de criar a cobrança) não conflita: Postgres trata
+  // NULLs como distintos num índice único.
+  @@unique([provider, externalId])
+  @@index([orderId])
+  @@index([externalId])
+  @@index([status])
+}
+
+// Instalação de gateway via AppStore (Appmax — a integração Appmax).
+// Uma linha por provedor: guarda o handshake da instalação e as credenciais do
+// MERCHANT, que a Appmax entrega UMA única vez (sem endpoint de reconsulta) —
+// perder esta linha = reinstalar o app.
+model GatewayInstallation {
+  id       String @id @default(cuid())
+  provider String @unique // ex.: "appmax"
+
+  // Handshake: externalKey é gerado por nós no /app/authorize (correlação);
+  // externalId (UUID v4) é gerado por nós no health check e vai no header
+  // `external-id` da tokenização de cartão no browser. Reinstalar troca ambos.
+  externalKey String
+  externalId  String?
+
+  // Cross-check de origem: app_id NUMÉRICO recebido no health check e site_id
+  // aprendido no primeiro webhook (defesa em profundidade na validação).
+  appId  String?
+  siteId String?
+
+  // Credenciais transacionais do merchant. Secret cifrado em repouso
+  // (AES-256-GCM, mesmo esquema do CPF — src/server/security/crypto.ts).
+  clientId              String?
+  clientSecretEncrypted String?
+
+  installedAt DateTime? // nulo = instalação iniciada e ainda não concluída
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+/// Uma tentativa de instalação = um `/app/authorize`. É plural de propósito:
+/// cada autorização emite a SUA `externalKey` e o SEU hash, e o health check da
+/// Appmax pode chegar muito depois, referente a uma tentativa anterior.
+///
+/// Guardar só a última custou a instalação de produção: em 2026-08-06 três
+/// health checks REAIS da Appmax (138.99.x.x) foram recusados com
+/// "external_key não confere" porque uma autorização posterior tinha
+/// sobrescrito a chave — e o payload recusado trazia justamente o
+/// `client_secret` do merchant, que só é entregue uma vez.
+model GatewayInstallAttempt {
+  id       String @id @default(cuid())
+  provider String @default("appmax")
+
+  // Correlação enviada no /app/authorize e devolvida no health check: é o que
+  // autentica aquele POST (que não tem assinatura). UUID v4, imprevisível.
+  externalKey String @unique
+
+  // Hash de uso único da autorização (TTL 1 h), cifrado em repouso — permite
+  // refazer o /app/client/generate quando o browser do titular não volta.
+  installHashEncrypted String
+  hashExpiresAt        DateTime
+
+  completedAt DateTime? // health check desta tentativa validado
+  createdAt   DateTime  @default(now())
+
+  @@index([provider, createdAt])
+}
+
+model PaymentEvent {
+  id        String   @id @default(cuid())
+  paymentId String?
+  payment   Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  provider        String
+  externalEventId String
+  type            String // ex.: "charge.paid"
+  payload         Json // payload já parseado do webhook
+
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  // Idempotência de webhook: um evento (provider, id externo) é processado 1x só.
+  @@unique([provider, externalEventId])
+  @@index([paymentId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Cupons
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Coupon {
+  id          String  @id @default(cuid())
+  code        String  @unique // sempre em maiúsculas
+  description String?
+
+  discountType  DiscountType
+  discountValue Int // ver DiscountType: % ou centavos
+
+  maxDiscountCents Int? // teto de desconto (para PERCENTAGE)
+  minOrderCents    Int? // subtotal mínimo p/ aplicar
+
+  maxRedemptions        Int? // limite global (nulo = ilimitado)
+  maxRedemptionsPerUser Int? @default(1)
+  timesRedeemed         Int  @default(0) // contador incrementado atomicamente
+
+  firstOrderOnly Boolean @default(false)
+
+  startsAt  DateTime?
+  expiresAt DateTime?
+  active    Boolean   @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  redemptions CouponRedemption[]
+  carts       Cart[]
+
+  @@index([active])
+}
+
+model CouponRedemption {
+  id       String @id @default(cuid())
+  couponId String
+  coupon   Coupon @relation(fields: [couponId], references: [id], onDelete: Restrict)
+
+  userId String? // nulo para convidado
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  // Um resgate por pedido.
+  orderId String @unique
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  amountCents Int // desconto efetivamente aplicado
+
+  createdAt DateTime @default(now())
+
+  @@index([couponId])
+  @@index([userId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Auditoria de admin (append-only)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model AdminAuditLog {
+  id          String  @id @default(cuid())
+  actorUserId String?
+  actor       User?   @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  action     String // ex.: "product.update", "order.ship"
+  entityType String // ex.: "Product", "Order"
+  entityId   String?
+  metadata   Json? // contexto/diff da mutação
+
+  ipAddress String?
+  userAgent String?
+
+  createdAt DateTime @default(now())
+
+  @@index([actorUserId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}

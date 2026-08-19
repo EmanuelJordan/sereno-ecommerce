@@ -1,0 +1,12 @@
+-- Fase 5 — gerador do número de pedido visível (SRN-YYYY-NNNNNN).
+--
+-- Uma SEQUENCE do Postgres entrega valores únicos sob concorrência sem uma linha
+-- "quente" de contador: nextval() é atômico e não serializa transações. O prefixo
+-- do ano (YYYY) vem da data de emissão na aplicação; NNNNNN é o valor da sequence
+-- com zero-pad. É um contador GLOBAL monotônico (não reinicia por ano) — o que
+-- mantém a unicidade trivial e evita corrida de "primeiro pedido do ano". Não é
+-- gapless (uma transação revertida consome um valor), irrelevante para pedidos.
+--
+-- A sequence não é modelada no schema.prisma (o Prisma não gera SEQUENCEs avulsas);
+-- fica sob controle do histórico de migração, como os CHECK constraints da Fase 1.
+CREATE SEQUENCE IF NOT EXISTS "order_number_seq" AS bigint START WITH 1 INCREMENT BY 1;

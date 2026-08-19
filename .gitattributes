@@ -1,0 +1,11 @@
+# Normaliza quebras de linha: texto sempre em LF no repositório.
+# O projeto roda em Windows no dev, mas o deploy é Linux (VPS) — LF evita ruído.
+* text=auto eol=lf
+
+# Binários — nunca normalizar.
+*.pdf binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff binary
+*.woff2 binary

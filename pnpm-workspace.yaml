@@ -1,0 +1,15 @@
+allowBuilds:
+  '@prisma/engines': true
+  esbuild: true
+  prisma: true
+  sharp: true
+  unrs-resolver: true
+
+# Correções de segurança da Fase 9: força versões corrigidas de dependências
+# transitivas com advisories moderados (fora do runtime de produção, mas mantidas
+# no verde do `pnpm audit`). Rever/remover quando os pais adotarem as versões.
+#  - postcss <8.5.10: XSS no stringify de CSS (cadeia de build do Next).
+#  - @hono/node-server <1.19.13: bypass de middleware (tooling de dev do Prisma).
+overrides:
+  postcss@<8.5.10: '>=8.5.10'
+  '@hono/node-server@<1.19.13': '>=1.19.13'

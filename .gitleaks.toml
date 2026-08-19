@@ -1,0 +1,13 @@
+# Sereno — configuração do gitleaks (pnpm security / varredura manual).
+# Mantém TODAS as regras padrão; allowlist só para falsos positivos AUDITADOS.
+# Qualquer entrada nova aqui exige justificativa em comentário.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Falsos positivos auditados (2026-08-04)"
+regexes = [
+  # Placeholder-instrução do .env.example (texto "troque por..."), não um segredo.
+  '''troque-por-32-bytes-hex-em-producao''',
+]
