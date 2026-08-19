@@ -1,9 +1,8 @@
 # Architecture
 
 Sereno is a full-stack Next.js 16 storefront on PostgreSQL. Security and correctness were the
-design priorities; this document captures the layering and the invariants. The running plan and
-per-phase decisions live in [PLANO.md](./PLANO.md); the self-conducted security report is in
-[PENTEST.md](./PENTEST.md).
+design priorities; this document captures the layering and the invariants. The security testing
+approach is documented in [SECURITY.md](./SECURITY.md).
 
 ## Layers
 
@@ -82,7 +81,7 @@ switches to `TEST_DATABASE_URL` (the `sereno_test` database).
 - Dates are UTC in the database, displayed in `America/Sao_Paulo`.
 - API responses use the `{ ok, data | error }` envelope.
 - Environment variables are read **only** through `src/env.ts` (zod-validated); new vars go into
-  both `env.ts` and `.env.example`, and secrets are never committed.
+  `env.ts` (which documents and validates them), and secrets are never committed.
 - **Never trust the client:** price, shipping, discount and total are always recomputed from the
   database on the server; public DTOs never leak exact stock (only `inStock`) or internal ids
   (primary keys are cuids — anti-IDOR).

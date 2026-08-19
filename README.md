@@ -11,7 +11,7 @@ third-party credentials** thanks to mock providers.
 > **Note on data & credentials.** This is a portfolio copy of a real store. A personal customer
 > story and its photos were replaced with generic brand content and demo images; the dispatch
 > postal code and a local machine path were genericized; every secret lives only in `.env` (never
-> committed — see [`.env.example`](./.env.example)). No real personal data or credentials are
+> committed). No real personal data or credentials are
 > present in this repository or its history.
 
 ---
@@ -37,8 +37,9 @@ third-party credentials** thanks to mock providers.
   webhook with idempotency, a nonce CSP, AES-256-GCM for CPF, and an LGPD `anonymizeUser` that scrubs
   PII while preserving fiscal history. Prices, shipping and totals are **always** recomputed
   server-side; public DTOs never leak exact stock or internal ids (cuid PKs, anti-IDOR).
-- **A real, self-authored pentest** — [docs/PENTEST.md](docs/PENTEST.md) is a severity-rated report
-  (SCA + gitleaks + OSV-scanner + ZAP) with a round-two verification, not a checkbox.
+- **Security enforced by tests** — [docs/SECURITY.md](docs/SECURITY.md) documents ~two dozen
+  web-attack classes (IDOR, webhook forgery, auth abuse, business-logic tampering, SQLi/XSS) encoded
+  as regression tests that run on every push, plus dependency (SCA), secret and OSV scans.
 
 See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the full design.
 
@@ -55,7 +56,7 @@ pnpm · Docker · Caddy (ops).
 ```bash
 docker compose up -d          # Postgres (host 5433) + Mailpit (UI :8025)
 pnpm install
-cp .env.example .env          # fill what you need; mocks are the defaults
+# create .env — src/env.ts documents & validates every variable; mocks are the defaults
 pnpm db:migrate:deploy        # apply migrations
 pnpm db:seed                  # catalogue + admin + coupon (idempotent)
 pnpm dev                      # http://localhost:3000  (health: /api/health)
@@ -66,7 +67,7 @@ To drive a paid order end to end in dev: `POST /api/dev/payments/simulate` fires
 mock webhook. The seed's dev admin credentials come from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`
 (dev defaults; the seed is **fail-closed in production** — it refuses to run without them).
 
-All variables are documented in [`.env.example`](./.env.example) and validated by `src/env.ts`.
+All variables are documented and validated by [`src/env.ts`](./src/env.ts) — the single zod schema (fail-closed in production).
 
 ## Testing
 
@@ -101,7 +102,7 @@ src/
   tests/{unit,integration}
 prisma/           schema, migrations, seed
 ops/              Caddyfile, deploy.sh, backup.sh, crontab.example
-docs/             ARCHITECTURE.md, PLANO.md, PENTEST.md, FRETE.md
+docs/             ARCHITECTURE.md, SECURITY.md, FRETE.md
 ```
 
 ## License

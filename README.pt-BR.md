@@ -11,7 +11,7 @@ ponta com **zero credenciais de terceiros**, graças aos providers mock.
 > **Sobre dados e credenciais.** Este é um repositório de portfólio de uma loja real. Uma história
 > pessoal de cliente e suas fotos foram trocadas por conteúdo genérico de marca e imagens de
 > demonstração; o CEP de origem e um caminho de máquina local foram genericizados; todo segredo vive
-> apenas no `.env` (nunca versionado — veja [`.env.example`](./.env.example)). Nenhum dado pessoal
+> apenas no `.env` (nunca versionado). Nenhum dado pessoal
 > real ou credencial está presente neste repositório ou no seu histórico.
 
 ---
@@ -37,8 +37,10 @@ ponta com **zero credenciais de terceiros**, graças aos providers mock.
   HMAC sobre o corpo cru e idempotência, CSP com nonce, AES-256-GCM para CPF, e um `anonymizeUser`
   (LGPD) que limpa PII preservando o histórico fiscal. Preço, frete e total são **sempre** recalculados
   no servidor; DTOs públicos nunca vazam estoque exato nem ids internos (PKs são cuid, anti-IDOR).
-- **Um pentest real, feito pelo autor** — [docs/PENTEST.md](docs/PENTEST.md) é um relatório com
-  severidade (SCA + gitleaks + OSV-scanner + ZAP) e verificação de segunda rodada, não um checkbox.
+- **Segurança garantida por testes** — [docs/SECURITY.md](docs/SECURITY.md) documenta ~duas dúzias
+  de classes de ataque web (IDOR, forja de webhook, abuso de auth, adulteração de lógica de negócio,
+  SQLi/XSS) codificadas como testes de regressão que rodam a cada push, além de scans de dependência
+  (SCA), segredos e OSV.
 
 Veja **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** para o design completo.
 
@@ -55,7 +57,7 @@ pnpm · Docker · Caddy (ops).
 ```bash
 docker compose up -d          # Postgres (host 5433) + Mailpit (UI :8025)
 pnpm install
-cp .env.example .env          # preencha o necessário; os mocks são o padrão
+# crie o .env — src/env.ts documenta & valida cada variável; os mocks são o padrão
 pnpm db:migrate:deploy        # aplica as migrations
 pnpm db:seed                  # catálogo + admin + cupom (idempotente)
 pnpm dev                      # http://localhost:3000  (health: /api/health)
@@ -66,7 +68,7 @@ Para levar um pedido a pago no dev: `POST /api/dev/payments/simulate` dispara um
 de verdade. As credenciais do admin de seed vêm de `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` (padrões
 de dev; o seed é **fail-closed em produção** — recusa rodar sem elas).
 
-Todas as variáveis estão documentadas em [`.env.example`](./.env.example) e validadas por `src/env.ts`.
+Todas as variáveis estão documentadas e validadas por [`src/env.ts`](./src/env.ts) — o único schema zod (fail-closed em produção).
 
 ## Testes
 
@@ -101,7 +103,7 @@ src/
   tests/{unit,integration}
 prisma/           schema, migrations, seed
 ops/              Caddyfile, deploy.sh, backup.sh, crontab.example
-docs/             ARCHITECTURE.md, PLANO.md, PENTEST.md, FRETE.md
+docs/             ARCHITECTURE.md, SECURITY.md, FRETE.md
 ```
 
 ## Licença
