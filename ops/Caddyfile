@@ -1,0 +1,26 @@
+# Sereno — proxy reverso de produção. TLS automático (Let's Encrypt) com
+# renovação; redirect http→https é comportamento padrão do Caddy.
+#
+# O Caddy anexa X-Forwarded-For com o IP do cliente (1 hop) — o .env do app
+# usa TRUST_PROXY_HEADERS=true e TRUSTED_PROXY_COUNT=1. O provider Appmax
+# exige o IP real do cliente em produção; é daqui que ele vem.
+#
+# O teto de corpo cobre requisições chunked sem Content-Length (o app só capa
+# corpos com Content-Length — ver src/server/http/validate.ts). As rotas reais
+# aceitam no máximo 64 KB (webhook); 1 MB dá folga sem abrir flood.
+
+{
+	email contato@your-domain.example
+}
+
+your-domain.example {
+	encode zstd gzip
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy app:3000
+}
+
+www.your-domain.example {
+	redir https://your-domain.example{uri} permanent
+}

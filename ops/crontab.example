@@ -1,0 +1,18 @@
+# Sereno — crontab do usuário `sereno` na VPS (instalar com `crontab -e`).
+#
+# Pré-requisitos (uma vez, como root):
+#   install -d -o sereno -g sereno -m 700 /var/backups/app
+#   install -d -o sereno -g sereno -m 755 /home/app/logs
+#   /etc/app/cron.header (600, dono sereno) com UMA linha:
+#     Authorization: Bearer <CRON_SECRET do /opt/app/.env>
+#   (o segredo fica num arquivo, fora do crontab e do argv do curl — `ps` não vê)
+#
+# O sweep é OBRIGATÓRIO em produção: além de expirar pedidos e carrinhos, ele
+# reconcilia pagamentos cujo webhook se perdeu (a Appmax re-tenta por ~6,5h e
+# depois descarta o evento). 10 min de intervalo dá 39 chances dentro da janela.
+
+# Sweep de manutenção (reconciliação + expiração), a cada 10 minutos:
+*/10 * * * * curl -fsS -m 60 -X POST -H @/etc/app/cron.header https://your-domain.example/api/cron/sweep >> /home/app/logs/sweep.log 2>&1
+
+# Backup diário cifrado do banco (03:30 UTC = 00:30 em São Paulo):
+30 3 * * * /opt/app/ops/backup.sh >> /home/app/logs/backup.log 2>&1
